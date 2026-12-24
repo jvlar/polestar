@@ -3,13 +3,14 @@
 // thousands of steps). Row heights follow from the data, so offsets are
 // computed once per timeline.
 import { h, clear, fmtClock, verbMeta, nameColor, goalText, goalIconEl, glyph, dropdown } from './dom.js';
-import { S } from './state.js';
+import { S, alongUntil } from './state.js';
 
 const HEAD_H = 56;
 const STEP_PAD = 6 + 22 + 8;
 const GOAL_H = 20;
 const MORE_H = 18;
 const KILLS_H = 18;
+const ALONG_H = 18;
 const MAX_GOALS = 3;
 const SPLIT = [['travel', 'Travel'], ['combat', 'Combat'], ['interact', 'Interact'], ['wait', 'Wait']];
 
@@ -86,7 +87,7 @@ export function stepsList(root, { onSelect, onChoice }) {
 			if (it.kind === 'step') {
 				const step = tl.steps[it.i];
 				const goals = shownGoals(step);
-				hh = STEP_PAD + Math.min(goals.length, MAX_GOALS) * GOAL_H + (goals.length > MAX_GOALS ? MORE_H : 0) + (killsOf(step) ? KILLS_H : 0);
+				hh = STEP_PAD + Math.min(goals.length, MAX_GOALS) * GOAL_H + (goals.length > MAX_GOALS ? MORE_H : 0) + (killsOf(step) ? KILLS_H : 0) + (step.along ? ALONG_H : 0);
 				rowOfStep[it.i] = k;
 			}
 			tops[k] = y;
@@ -152,7 +153,12 @@ export function stepsList(root, { onSelect, onChoice }) {
 			head.append(h('span', { class: `diag-badge${errs ? '' : ' warn'}`, title: diags.map((d) => `${d.line}: ${d.message}`).join('\n') }, glyph('warning'), String(diags.length)));
 		}
 		head.append(h('span', { class: `st-dur${step.estimate ? ' est' : ''}`, title: step.estimate ? 'Estimate: rests on a guess (a straight-line walk, an unmodelled goal, estimated quest XP or no place)' : 'Step time' }, fmtClock(dur), bar));
-		const el = h('div.vrow.step', { class: `vrow step${step.applies ? '' : ' na'}`, 'data-step': i }, head);
+		const el = h('div.vrow.step', { class: `vrow step${step.applies ? '' : ' na'}${step.along ? ' along' : ''}`, 'data-step': i }, head);
+		if (step.along) {
+			const until = alongUntil(i);
+			el.append(h('div.st-along', { title: `Not a stop on the route: in the game it is listed under "Along the way" beside the steps that follow${until ? `, ${until}` : ''}. Its time counts no walk of its own.` },
+				glyph('route'), h('span', h('b', 'Along the way'), until ? ` ${until}` : '')));
+		}
 		for (const g of goals.slice(0, MAX_GOALS)) {
 			const meta = verbMeta(g.verb);
 			el.append(h('div', { class: `st-goal${g.skip || !g.applies ? ' skip' : ''}`, title: g.skip ? `Skipped: ${g.skip}` : g.label },

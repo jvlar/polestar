@@ -114,6 +114,29 @@ export function indexTimeline(tl) {
 	S.stepIndex = { ev0, endLine, warnings };
 }
 
+// Where the game stops listing `along` step i, in words ("until step 28: Daggerspine
+// Shorehunter"); '' without an end (to the guide's end) or for a route step.
+export function alongUntil(i) {
+	const step = S.timeline.steps[i];
+	if (!step.along || step.along === true) return '';
+	const end = step.alongEnd != null ? S.timeline.steps[step.alongEnd] : null;
+	return end ? `until step ${step.alongEnd + 1}: ${end.title || end.label}` : `until ${step.along}`;
+}
+
+// The `along` steps the game may list beside step i: passed, for this
+// character, and not yet at the step that ends them.
+export function alongBeside(i) {
+	const tl = S.timeline;
+	const cur = tl && tl.steps[i];
+	const out = [];
+	if (!cur) return out;
+	for (let k = tl.guides[cur.gi].s0; k < i; k++) {
+		const s = tl.steps[k];
+		if (s.along && s.applies && (s.alongEnd == null || i < s.alongEnd)) out.push(k);
+	}
+	return out;
+}
+
 export function guideOfStep(i) {
 	const tl = S.timeline;
 	if (!tl || i < 0 || i >= tl.steps.length) return null;

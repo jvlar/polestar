@@ -2,7 +2,7 @@
 // XP, hearthstone, bind, quest log with objectives, items, flight paths).
 // Built once; update() rewrites only what changed.
 import { h, clear, fmtClock, fmtInt, gameIcon, glyph } from './dom.js';
-import { S } from './state.js';
+import { S, alongBeside, alongUntil } from './state.js';
 
 const CLASS_NAMES = { WARRIOR: 'Warrior', PALADIN: 'Paladin', HUNTER: 'Hunter', ROGUE: 'Rogue', PRIEST: 'Priest', SHAMAN: 'Shaman', MAGE: 'Mage', WARLOCK: 'Warlock', DRUID: 'Druid' };
 export const className = (c) => CLASS_NAMES[c] || c;
@@ -20,7 +20,7 @@ export function raceIcon(race, size = 's16') {
 	return gameIcon({ kind: 'race', key: `${race}-male` }, 'character', { size, title: raceName(race) });
 }
 
-export function characterPanel(root) {
+export function characterPanel(root, { onStep = () => {} } = {}) {
 	const lvl = h('span.lvl');
 	const xp = h('span.xp');
 	const bar = h('i');
@@ -30,6 +30,8 @@ export function characterPanel(root) {
 	const travel = h('span.v');
 	const qlog = h('div.qlog');
 	const items = h('div.items');
+	const along = h('div.along-list');
+	const alongN = h('span.count');
 	const itn = h('span.count');
 	const fps = h('div.fps');
 	const fpn = h('span.count');
@@ -45,6 +47,7 @@ export function characterPanel(root) {
 				h('div.fact', h('span.k', 'Bind'), bind),
 				h('div.fact', h('span.k', 'Quest log'), qcount),
 				h('div.fact', h('span.k', 'Travel'), travel)),
+			sec('Along the way', alongN, along),
 			sec('In the log', null, qlog),
 			sec('Quest items', itn, items),
 			sec('Flight paths', fpn, fps, false),
@@ -52,6 +55,7 @@ export function characterPanel(root) {
 	root.append(el);
 
 	let lastKey = '';
+	let lastAlong = '';
 	let lastQuests = null;
 	return {
 		el,
@@ -74,6 +78,21 @@ export function characterPanel(root) {
 			const tl = S.timeline;
 			const step = tl ? tl.steps[stepIdx] : null;
 			meta.textContent = tl ? `Played ${fmtClock(t)} of ${fmtClock(tl.totals.seconds)} · step ${stepIdx + 1} of ${tl.steps.length}${step && step.estimate ? ' · estimate' : ''}` : '';
+
+			// The steps the game may list beside this one.
+			const list = alongBeside(stepIdx);
+			const alongKey = list.map((k) => `${k}:${tl.steps[k].title}:${tl.steps[k].alongEnd}`).join('|');
+			if (alongKey !== lastAlong || !along.firstChild) {
+				lastAlong = alongKey;
+				alongN.textContent = list.length;
+				clear(along);
+				if (!list.length) along.append(h('div.empty', 'Nothing beside this step.'));
+				for (const k of list) {
+					const s = tl.steps[k];
+					along.append(h('button.irow', { type: 'button', title: `Step ${k + 1}: ${s.title || s.label}${alongUntil(k) ? `, ${alongUntil(k)}` : ''}`, onclick: () => onStep(k) },
+						glyph('route'), h('span.n', s.title || s.label), h('span.c', String(k + 1))));
+				}
+			}
 
 			const key = JSON.stringify([st.log, st.items, st.fps]);
 			if (key === lastKey) return;

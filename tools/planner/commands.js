@@ -194,7 +194,7 @@ function timelineView(tl, view, guide, optional) {
 	const r1 = (v) => Math.round(v * 10) / 10;
 	const split = (s) => ({ travel: r1(s.travel), combat: r1(s.combat), interact: r1(s.interact), wait: r1(s.wait) });
 	const stepRow = (s) => ({
-		i: s.i, guide: tl.guides[s.gi].id, line: s.line, title: s.label, applies: s.applies,
+		i: s.i, guide: tl.guides[s.gi].id, line: s.line, title: s.label, applies: s.applies, along: s.along, alongEnd: s.alongEnd,
 		start: r1(s.start), seconds: r1(s.end - s.start), split: split(s.split),
 		levelStart: s.levelStart, levelEnd: s.levelEnd, dings: s.dings, xp: Math.round(s.xp), estimate: s.estimate,
 		routed: s.goals.filter((g) => g.route).length, straight: s.goals.filter((g) => g.routeReason).map((g) => ({ line: g.line, reason: g.routeReason })),

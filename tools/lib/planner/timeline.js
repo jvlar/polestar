@@ -22,6 +22,13 @@
 //   the walk (always when the next place is on another continent);
 // - `sethome` binds at the travel.json inn named by its location, else at the
 //   goal's place; `hearth` without a bind warns and is skipped;
+// - an `along` step is work beside the route, as in the game: the route passes
+//   over it, so the character walks nowhere for it and its quest goals only
+//   add their own time, XP and progress, where the step stands in the guide.
+//   What the addon does not count there (BESIDE_SKIPS, and kills, clicks, uses
+//   and drops without a quest) is skipped; such a drop comes with no time.
+//   Each step says `along` (true, or its `until` label; null: a route step)
+//   and `alongEnd` (the step so labelled, where the game stops listing it);
 // - kills move the character between up to `count` spawn points of the target
 //   (nearest first inside the chosen spot, else around the place); expected
 //   kills may be fractional: rounded up for the samples, exact for time and XP;
@@ -73,6 +80,9 @@ const MODES = { stand: 0, walk: 1, fight: 2, fly: 3, boat: 4, teleport: 5, ride:
 const SEG_KEY = ['walk', 'steep', 'swim', 'walk', 'fall', 'indoor', 'climb', 'lift'];
 const SEG_MODE = [null, null, MODES.swim, null, MODES.fall, MODES.indoor, MODES.climb, MODES.lift];
 const CATS = ['travel', 'combat', 'interact', 'wait'];
+// Goals the addon checks only on the step the route is on, or that go on beside
+// all the others (a level): in an `along` step they cost nothing.
+const BESIDE_SKIPS = new Set(['goto', 'explore', 'enter', 'hearth', 'die', 'getfp', 'fly', 'vendor', 'train', 'task', 'level']);
 const ELITE_RANKS = new Set([1, 2, 3]);
 const FACTION_BIT = { Alliance: 1, Horde: 2 };
 const SIDE_TAG = { Alliance: 'A', Horde: 'H' };
@@ -364,6 +374,7 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 	let goalOut = null; // the goal being played
 	let guideId = null;
 	let stepIndex = -1;
+	let beside = null; // in a goal of an `along` step: where its work is (the character stays put)
 
 	const xpMax = () => (me.level >= MAX_LEVEL ? 0 : LEVEL_XP[me.level]);
 	const mounted = () => me.level >= p.mountLevel;
@@ -608,6 +619,10 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 	// spacing model's `straightSec`; a share `frac` of it for a fractional kill.
 	const walkHop = (to, straightSec, frac) => {
 		const totals = out.totals;
+		if (beside) {
+			spend('travel', straightSec * frac);
+			return;
+		}
 		if (dist(pos, to) < 0.5) {
 			spend('travel', straightSec * frac);
 			pos = to;
@@ -655,7 +670,7 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 	// Arrive at a world point: walking, or a boat/zeppelin/tram when that is
 	// quicker (the only way to another continent).
 	const moveTo = (dest) => {
-		if (!dest) return;
+		if (!dest || beside) return;
 		if (!pos) {
 			pos = { c: dest.c, wx: dest.wx, wy: dest.wy };
 			sample(MODES.teleport);
@@ -763,7 +778,8 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 	// `n` actions (fractional) on spawn points of `kind`/`id` around the
 	// character's place; act(k, frac) does the k-th one (1-based).
 	const farm = (kind, id, name, n, radius, act, fallbackSpacing) => {
-		const center = pos ? { c: pos.c, wx: pos.wx, wy: pos.wy } : null;
+		const at = beside || pos;
+		const center = at ? { c: at.c, wx: at.wx, wy: at.wy } : null;
 		const { pts, spacing } = poolOf(kind, id, center, radius);
 		const sp = pts.length ? spacing : fallbackSpacing;
 		const walkPer = (sp * p.spacing) / p.runSpeed;
@@ -958,6 +974,7 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 			const stepApplies = appliesTo(ch, s.only);
 			step = {
 				i: stepIndex, gi, si, line: s._line != null ? s._line : null, title: s.title || null, label: s.title || (s.goals.length ? goalLabel(s.goals[0], geo) : ''),
+				along: s.along || null, alongEnd: null,
 				applies: stepApplies, start: r2(t), end: r2(t), split: { travel: 0, combat: 0, interact: 0, wait: 0 }, estimate: false,
 				levelStart: me.level, xpStart: r2(me.xp), levelEnd: me.level, xpEnd: r2(me.xp), dings: [], xp: 0,
 				k0: Math.max(0, track.t.length - 1), k1: Math.max(0, track.t.length - 1), goals: [],
@@ -986,7 +1003,9 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 					ref: goalRef(goal),
 				};
 				step.goals.push(goalOut);
+				beside = s.along && pos ? place.at || pos : null;
 				playGoal(goal, quest, place, applies);
+				beside = null;
 				goalOut.xp = r2(goalOut.xp);
 				goalOut.kills = r2(goalOut.kills);
 				for (const k of CATS) goalOut.split[k] = r2(goalOut.split[k]);
@@ -1003,6 +1022,11 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 			step = null;
 		});
 		gOut.s1 = out.steps.length - 1;
+		g.steps.forEach((s, si) => {
+			if (typeof s.along !== 'string') return;
+			const end = g.steps.findIndex((x) => x.label === s.along);
+			if (end >= 0) out.steps[gOut.s0 + si].alongEnd = gOut.s0 + end;
+		});
 		gOut.end = r2(t);
 		gOut.levelEnd = me.level;
 	}
@@ -1018,6 +1042,10 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 		// false skips only those that are not quest work (rare kills, drops
 		// without a quest, rep...); optional quest goals still play. true plays all.
 		if (goal.optional && !optional && goal.quest == null && !['accept', 'turnin', 'complete'].includes(v)) return skip('optional');
+		if (beside && (BESIDE_SKIPS.has(v) || (goal.quest == null && ['kill', 'collect', 'interact', 'use'].includes(v)))) {
+			if (v === 'collect' && have(goal.item) < (goal.count || 1)) setItem(goal.item, goal.itemName, goal.count || 1);
+			return skip('along the way: not timed');
+		}
 		if (UNMODELLED.has(v)) {
 			step.estimate = true;
 			if (place.at) moveTo(place.at);

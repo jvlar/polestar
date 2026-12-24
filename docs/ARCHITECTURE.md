@@ -14697,6 +14697,9 @@ as the steps list numbers it, `marks=1` turns the Quest marks layer on).
   time by level gap and class, talk and use times, drop rates, flights over
   `travel.json` legs at 30 yd/s, boats with their waits, hearth with its
   cooldown, `levelOverhead` per level) and `tools/lib/game/xp.js`. The
+  `along` steps are work beside the route: the character walks nowhere for
+  them, their quest goals add only their own time, XP and progress, and what
+  the addon does not count there is skipped (`along`, `alongEnd` per step).
   Timeline holds per step its times, split (travel, combat, interact, wait),
   levels, XP, goal places and spawn areas, the character's state at its start,
   plus a position track and events.

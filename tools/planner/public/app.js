@@ -198,7 +198,7 @@ function buildUi() {
 	});
 
 	const side = $('#side-panel');
-	panel = characterPanel(side);
+	panel = characterPanel(side, { onStep: (i) => selectStep(i, { seek: true, fit: true, force: true }) });
 	editor = stepEditor(side, {
 		apply: (ops, label) => edits.apply(editTarget.id, ops, label),
 		showGoal(goal) {

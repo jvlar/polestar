@@ -299,6 +299,16 @@ export function stepEditor(root, ctx) {
 			h('button.btn.small.icon', { title: 'Insert a step after this one', 'aria-label': 'Insert step', onclick: (e) => newStep(e.currentTarget) }, glyph('plus')),
 			confirmButton(`Delete step ${vstep.index + 1} and its ${vstep.goals.length} goals`, 'Delete step', () => stepOp({ op: 'deleteStep', step: vstep.index }, 'Delete step').catch(() => {}))));
 
+		// `along` as the source has it, and the step that ends it: read here, changed in the file.
+		const alongRow = (v, st) => {
+			const d = (st.directives || []).find((x) => x.kind === 'along');
+			if (!d) return [];
+			const label = (/\buntil\s+(\S+)/.exec(d.raw) || [])[1];
+			const end = label && v.steps.find((x) => (x.directives || []).some((y) => y.kind === 'label' && y.raw.trim().split(/\s+/)[1] === label));
+			const text = !label ? 'Along the way' : end ? `Along the way until step ${end.index + 1}: ${end.title || label}` : `Along the way until ${label}`;
+			return [h('label', 'Along'), h('div.ed-ro', { title: 'Listed beside the steps that follow, never a stop on the route. Change its `along` line in the .guide file.' }, text)];
+		};
+
 		// Step directives. The tip is multi-line: each line is one `tip` line.
 		const zoneDir = (vstep.directives || []).find((d) => d.kind === 'zone');
 		const stepField = (key, label, value, placeholder, multi = false) => {
@@ -330,7 +340,8 @@ export function stepEditor(root, ctx) {
 			stepField('title', 'Title', vstep.title),
 			stepField('tip', 'Tip', vstep.tip, 'one tip per line', true),
 			stepField('only', 'Only', vstep.only, 'e.g. Dwarf,Gnome'),
-			stepField('zone', 'Zone', zoneDir ? (zoneDir.value != null ? zoneText(zoneDir.value) : zoneDir.raw.replace(/^\s*zone\s+/, '')) : '', zoneDir ? '' : `${zoneText(vstep.zone)} (in effect)`)));
+			stepField('zone', 'Zone', zoneDir ? (zoneDir.value != null ? zoneText(zoneDir.value) : zoneDir.raw.replace(/^\s*zone\s+/, '')) : '', zoneDir ? '' : `${zoneText(vstep.zone)} (in effect)`),
+			...alongRow(view, vstep)));
 
 		diagBox = h('div');
 		body.append(diagBox);

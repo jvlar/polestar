@@ -655,6 +655,13 @@ kbd { font: 600 11px var(--font); padding: 0 4px; border: 1px solid var(--border
 .st-goal.skip .g-text { text-decoration: line-through; color: var(--textMuted); }
 .st-goal .g-est { flex: none; color: var(--warning); font-weight: 600; padding-right: 2px; }
 .st-more { padding-left: 84px; font-size: 11px; color: var(--textMuted); height: 18px; line-height: 16px; }
+.st-along { display: flex; align-items: center; gap: 8px; padding-left: 62px; font-size: 11px; color: var(--textDim); height: 18px; white-space: nowrap; overflow: hidden; }
+.st-along .gl { width: 12px; height: 12px; flex: none; color: var(--accent); margin: 0 2px; }
+.st-along span { overflow: hidden; text-overflow: ellipsis; }
+.st-along b { color: var(--accent); font-weight: 600; }
+.along-list .irow { width: 100%; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.along-list .irow:hover { background: var(--hover); }
+.along-list .irow .gl { width: 14px; height: 14px; flex: none; color: var(--accent); }
 .st-kills { display: flex; align-items: center; gap: 8px; padding-left: 62px; padding-right: 0; font-size: 11px; color: var(--textMuted); height: 18px; white-space: nowrap; overflow: hidden; }
 .st-kills .gl { width: 12px; height: 12px; color: var(--danger); margin: 0 2px; }
 .st-kills span { overflow: hidden; text-overflow: ellipsis; }
@@ -944,6 +951,7 @@ body.review #main { grid-template-columns: minmax(0, 1fr) 380px; border-top: 0; 
 .ed-fields > label.top { align-items: flex-start; padding-top: 12px; }
 .ed-fields > input, .ed-fields > textarea { width: 100%; margin: 0; border-width: 0 0 1px; background: transparent; min-height: 40px; padding: 0 8px; }
 .ed-fields > textarea { padding: 11px 8px; }
+.ed-fields > .ed-ro { min-height: 40px; padding: 11px 8px; border-bottom: 1px solid var(--divider); color: var(--accent); }
 .ed-fields > input:hover, .ed-fields > textarea:hover { background: var(--hover); }
 .ed-fields > input:focus, .ed-fields > textarea:focus { background: var(--well); border-bottom-color: var(--focus); }
 .ed-sec { display: flex; align-items: center; gap: 8px; height: 44px; margin-top: 8px; font-size: 13px; font-weight: 600; }

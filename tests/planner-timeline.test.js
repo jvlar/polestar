@@ -403,3 +403,42 @@ test('the Dwarf chain plays from Dun Morogh to level 55 or more', { skip: needs(
 	assert.ok(tl.guides.length > 10);
 	assert.strictEqual(JSON.stringify(JSON.parse(json)), json);
 });
+
+test('an along step is work beside the route: no walk of its own, its quest goals count', () => {
+	const lines = (along) => [
+		'step Kobolds',
+		'  accept 7',
+		'step Vermin',
+		...(along ? [`  along ${along}`] : []),
+		'  goto 47.6,35.1 "Kobold camp"',
+		'  kill 6 x10 quest 7.1',
+		'  task "Look around"',
+		'step Back',
+		'  label back',
+		'  turnin 7',
+	];
+	const route = play(lines(''));
+	const tl = play(lines('until back'));
+	const [, step, back] = tl.steps;
+	assert.deepStrictEqual([step.along, step.alongEnd, back.along, back.alongEnd], ['back', 2, null, null]);
+	assert.deepStrictEqual([route.steps[1].along, route.steps[1].alongEnd], [null, null]);
+	// The character stays where the step before left it, and walks less for it.
+	for (let i = step.k0; i <= step.k1; i++) assert.deepStrictEqual([tl.track.x[i], tl.track.y[i]], [tl.track.x[step.k0], tl.track.y[step.k0]]);
+	assert.ok(tl.totals.split.travel < route.totals.split.travel);
+	// The kills still take their time, give their XP and ready the quest.
+	assert.ok(step.split.combat > 0 && step.xp > 0);
+	assert.strictEqual(back.state.log.find((q) => q.id === 7).ready, true);
+	assert.strictEqual(tl.totals.quests, 1);
+	// Nothing the addon would not count there.
+	assert.deepStrictEqual(step.goals.map((g) => [g.verb, g.skip]), [['goto', 'along the way: not timed'], ['kill', null], ['task', 'along the way: not timed']]);
+	// Without a label it lasts to the guide's end.
+	const open = play(lines(' ').map((l) => l.trimEnd()));
+	assert.deepStrictEqual([open.steps[1].along, open.steps[1].alongEnd], [true, null]);
+});
+
+test('work without a quest in an along step is not timed', () => {
+	const tl = play(['step Fangs', '  along', '  kill 6 x3', 'step Veteran', '  accept 9300', '  turnin 9300']);
+	assert.strictEqual(tl.steps[0].end, tl.steps[0].start);
+	assert.strictEqual(tl.steps[0].goals[0].skip, 'along the way: not timed');
+	assert.strictEqual(tl.totals.quests, 1);
+});
