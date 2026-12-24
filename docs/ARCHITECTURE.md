@@ -14700,6 +14700,8 @@ as the steps list numbers it, `marks=1` turns the Quest marks layer on).
   `along` steps are work beside the route: the character walks nowhere for
   them, their quest goals add only their own time, XP and progress, and what
   the addon does not count there is skipped (`along`, `alongEnd` per step).
+  `when` conditions are shown in words (`whentext.js`, `cond` per step), never
+  judged: every step plays.
   Timeline holds per step its times, split (travel, combat, interact, wait),
   levels, XP, goal places and spawn areas, the character's state at its start,
   plus a position track and events.

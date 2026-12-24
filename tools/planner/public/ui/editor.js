@@ -309,6 +309,12 @@ export function stepEditor(root, ctx) {
 			return [h('label', 'Along'), h('div.ed-ro', { title: 'Listed beside the steps that follow, never a stop on the route. Change its `along` line in the .guide file.' }, text)];
 		};
 
+		// The step's `when` lines in words, from the playback; changed in the file.
+		const condRow = (st) => {
+			const s = S.timeline && S.timeline.steps[S.step];
+			return s && s.line === st.line && s.cond ? [h('label', 'When'), h('div.ed-ro.cond', { title: 'Change its `when` lines in the .guide file.' }, s.cond)] : [];
+		};
+
 		// Step directives. The tip is multi-line: each line is one `tip` line.
 		const zoneDir = (vstep.directives || []).find((d) => d.kind === 'zone');
 		const stepField = (key, label, value, placeholder, multi = false) => {
@@ -341,7 +347,8 @@ export function stepEditor(root, ctx) {
 			stepField('tip', 'Tip', vstep.tip, 'one tip per line', true),
 			stepField('only', 'Only', vstep.only, 'e.g. Dwarf,Gnome'),
 			stepField('zone', 'Zone', zoneDir ? (zoneDir.value != null ? zoneText(zoneDir.value) : zoneDir.raw.replace(/^\s*zone\s+/, '')) : '', zoneDir ? '' : `${zoneText(vstep.zone)} (in effect)`),
-			...alongRow(view, vstep)));
+			...alongRow(view, vstep),
+			...condRow(vstep)));
 
 		diagBox = h('div');
 		body.append(diagBox);

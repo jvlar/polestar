@@ -442,3 +442,17 @@ test('work without a quest in an along step is not timed', () => {
 	assert.strictEqual(tl.steps[0].goals[0].skip, 'along the way: not timed');
 	assert.strictEqual(tl.totals.quests, 1);
 });
+
+test('a step says its conditions in words, and plays whatever they are', () => {
+	const cond = (...when) => play(['step First', '  label first', '  accept 7', 'step Then', ...when.map((w) => `  when ${w}`), '  turnin 7'], { strict: false }).steps[1].cond;
+	const data = fixtureData();
+	const [a, b] = Object.values(data.items).filter((x) => x.name && x.id).slice(0, 2);
+	assert.strictEqual(cond(), null);
+	assert.strictEqual(cond(`has ${a.id}`, `has ${b.id} x4`), `Only if you have ${a.name} and 4 ${b.name}`);
+	assert.strictEqual(cond(`!has ${a.id}`, `!has ${b.id}`), `Only if you don't have ${a.name} or ${b.name}`);
+	assert.strictEqual(cond('level>=5', 'turnedin 7'), `Only if you are level 5 or higher, and you have turned in "${data.quest(7).title}"`);
+	assert.strictEqual(cond('!done first'), 'Only if step 1 (First) was not completed');
+	assert.strictEqual(cond('money>=1s50c', 'level<8'), 'Only if you have at least 1s50c, and you are below level 8');
+	// Conditions are shown, not judged.
+	assert.strictEqual(play(['step First', '  accept 7', 'step Then', '  when level>=50', '  turnin 7']).totals.quests, 1);
+});

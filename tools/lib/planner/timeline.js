@@ -29,6 +29,8 @@
 //   and drops without a quest) is skipped; such a drop comes with no time.
 //   Each step says `along` (true, or its `until` label; null: a route step)
 //   and `alongEnd` (the step so labelled, where the game stops listing it);
+// - a step's `when` is not judged: every step plays, and `cond` says it in
+//   words (null: none), so two steps with opposite conditions both count;
 // - kills move the character between up to `count` spawn points of the target
 //   (nearest first inside the chosen spot, else around the place); expected
 //   kills may be fractional: rounded up for the samples, exact for time and XP;
@@ -70,6 +72,7 @@ const { applicable, maskExcludes } = require('../dsl/conditions');
 const { CLASS_BY_FILE, classLabel } = require('../game/races');
 const { HOME } = require('../playtest');
 const { profileFor } = require('../nav/move');
+const { conditionText } = require('./whentext');
 
 // Track modes; swim .. indoor are the routed segments' classes (walk, steep
 // and jump segments are walk or ride).
@@ -974,7 +977,7 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 			const stepApplies = appliesTo(ch, s.only);
 			step = {
 				i: stepIndex, gi, si, line: s._line != null ? s._line : null, title: s.title || null, label: s.title || (s.goals.length ? goalLabel(s.goals[0], geo) : ''),
-				along: s.along || null, alongEnd: null,
+				along: s.along || null, alongEnd: null, cond: null,
 				applies: stepApplies, start: r2(t), end: r2(t), split: { travel: 0, combat: 0, interact: 0, wait: 0 }, estimate: false,
 				levelStart: me.level, xpStart: r2(me.xp), levelEnd: me.level, xpEnd: r2(me.xp), dings: [], xp: 0,
 				k0: Math.max(0, track.t.length - 1), k1: Math.max(0, track.t.length - 1), goals: [],
@@ -1022,7 +1025,12 @@ function buildTimeline({ guides, data, geo, params, travel = null, start, charac
 			step = null;
 		});
 		gOut.s1 = out.steps.length - 1;
+		const stepOf = (label) => {
+			const k = g.steps.findIndex((x) => x.label === label);
+			return k < 0 ? null : `step ${gOut.s0 + k + 1} (${g.steps[k].title || label})`;
+		};
 		g.steps.forEach((s, si) => {
+			if (s.when) out.steps[gOut.s0 + si].cond = conditionText(s.when, { data, stepOf });
 			if (typeof s.along !== 'string') return;
 			const end = g.steps.findIndex((x) => x.label === s.along);
 			if (end >= 0) out.steps[gOut.s0 + si].alongEnd = gOut.s0 + end;

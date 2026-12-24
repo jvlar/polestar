@@ -11,6 +11,7 @@ const GOAL_H = 20;
 const MORE_H = 18;
 const KILLS_H = 18;
 const ALONG_H = 18;
+const COND_H = 18;
 const MAX_GOALS = 3;
 const SPLIT = [['travel', 'Travel'], ['combat', 'Combat'], ['interact', 'Interact'], ['wait', 'Wait']];
 
@@ -87,7 +88,7 @@ export function stepsList(root, { onSelect, onChoice }) {
 			if (it.kind === 'step') {
 				const step = tl.steps[it.i];
 				const goals = shownGoals(step);
-				hh = STEP_PAD + Math.min(goals.length, MAX_GOALS) * GOAL_H + (goals.length > MAX_GOALS ? MORE_H : 0) + (killsOf(step) ? KILLS_H : 0) + (step.along ? ALONG_H : 0);
+				hh = STEP_PAD + Math.min(goals.length, MAX_GOALS) * GOAL_H + (goals.length > MAX_GOALS ? MORE_H : 0) + (killsOf(step) ? KILLS_H : 0) + (step.along ? ALONG_H : 0) + (step.cond ? COND_H : 0);
 				rowOfStep[it.i] = k;
 			}
 			tops[k] = y;
@@ -159,6 +160,7 @@ export function stepsList(root, { onSelect, onChoice }) {
 			el.append(h('div.st-along', { title: `Not a stop on the route: in the game it is listed under "Along the way" beside the steps that follow${until ? `, ${until}` : ''}. Its time counts no walk of its own.` },
 				glyph('route'), h('span', h('b', 'Along the way'), until ? ` ${until}` : '')));
 		}
+		if (step.cond) el.append(h('div.st-cond', { title: `${step.cond}\nIn the game the step is passed over otherwise. Playback counts it either way.` }, glyph('icon-gate'), h('span', step.cond)));
 		for (const g of goals.slice(0, MAX_GOALS)) {
 			const meta = verbMeta(g.verb);
 			el.append(h('div', { class: `st-goal${g.skip || !g.applies ? ' skip' : ''}`, title: g.skip ? `Skipped: ${g.skip}` : g.label },

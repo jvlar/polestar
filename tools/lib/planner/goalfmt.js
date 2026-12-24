@@ -519,4 +519,4 @@ function verbSchema() {
 	return { verbs };
 }
 
-module.exports = { goalFields, formatGoal, parseGoalLine, fieldDiff, normalizeFields, verbSchema, formatCoord, quote };
+module.exports = { goalFields, formatGoal, parseGoalLine, fieldDiff, normalizeFields, verbSchema, formatCoord, quote, moneyText };
