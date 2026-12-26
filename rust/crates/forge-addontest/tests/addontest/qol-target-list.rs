@@ -2870,3 +2870,55 @@ fn target_button_cycle_and_interact_ignore_secret_target_flags() {
 	"#);
 	assert_eq!(out[0], json!({ "cycSecretDead": 1, "stageSecretFlags": "interact", "cycSecretExists": true, "stageSecretExists": true, "errors": 0 }));
 }
+
+#[test]
+fn target_list_keeps_the_step_s_own_mob_ahead_of_along_the_way_work_and_counts_an_objective_once() {
+	// Desolace: the live step kills Undead Ravagers while two Along the way steps (the first kept past its label,
+	// its quest unfinished) both list the same two objectives, with five mobs between them.
+	let out = run(r#"
+		local venom = { t = "collect", item = 6248, itemName = "Scorpashi Venom", quest = 1459, oi = 1, fromNpcs = {
+			{ npc = 4696, npcName = "Scorpashi Snapper" }, { npc = 4697, npcName = "Scorpashi Lasher" }, { npc = 4699, npcName = "Scorpashi Venomlash" } } }
+		local hide = { t = "collect", item = 6249, itemName = "Aged Kodo Hide", quest = 1459, oi = 2, fromNpcs = {
+			{ npc = 4700, npcName = "Aged Kodo" }, { npc = 11896, npcName = "Cheveyo" } } }
+		-- A second quest for the same hides: those mobs do count for two objectives.
+		local other = { t = "collect", item = 950, itemName = "Kodo Horn", quest = 8, oi = 1, fromNpcs = hide.fromNpcs }
+		local along = { [31] = { venom, hide }, [40] = { venom, hide } }
+		q.Engine.AlongGoal = function(s, g) return along[s] and along[s][g] end
+		q.Engine.GetAlong = function()
+			local list = {}
+			for _, s in ipairs({ 31, 40 }) do
+				local goals = {}
+				for g, goal in ipairs(along[s]) do
+					goals[g] = { t = goal.t, quest = goal.quest, item = goal.item, itemName = goal.itemName, step = s, index = g, status = "active" }
+				end
+				list[#list + 1] = { index = s, goals = goals }
+			end
+			return list
+		end
+		local ravager = { t = "kill", target = "Undead Ravager", npc = 11561, quest = 261, oi = 1 }
+		local function shown()
+			local list = {}
+			for _, r in ipairs(rows()) do list[#list + 1] = { r[1], r[2] } end
+			return list
+		end
+		q.step({ ravager }, 43)
+		emit(shown())
+		along[40][3] = other
+		q.step({ ravager }, 43)
+		emit(shown())
+	"#);
+	assert_eq!(
+		out[0],
+		json!([
+			["Undead Ravager", ""],
+			["Scorpashi ×2", "Scorpashi Venom"], // the Snapper, and the Venomlash with no row left
+			["Aged Kodo", "Aged Kodo Hide"],
+			["Scorpashi Lasher", "Scorpashi Venom"],
+			["Cheveyo", "Aged Kodo Hide"],
+		]),
+		"the step's own mob first; one objective in two Along the way steps is not two"
+	);
+	assert_eq!(out[1][0], json!(["Undead Ravager", ""]), "nor do mobs of two real objectives elsewhere come before it: {}", out[1]);
+	assert_eq!(out[1][1], json!(["Aged Kodo", "×2 · Aged Kodo Hide + Kodo Horn"]));
+	assert_eq!(out[1][2], json!(["Cheveyo", "×2 · Aged Kodo Hide + Kodo Horn"]));
+}

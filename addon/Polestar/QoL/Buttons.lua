@@ -223,6 +223,14 @@ function Buttons.Shown()
 	return not QoL.On("hideButtonsWithGuide") and not ns.Hidden() and not ns.PauseHides("window")
 end
 
+-- Whether the low-bag-space delete-junk button shows now: as Buttons.Shown(),
+-- plus inside dungeons when qol.bagInDungeons is on (#4290).
+function Buttons.BagShown()
+	if Buttons.Shown() then return true end
+	return ns.GuideAwayInDungeon() and QoL.On("bagInDungeons") and ns.Get("ui.shown") ~= false
+		and not ns.Hidden() and not ns.PauseHides("window")
+end
+
 -- The holder's spot (it sits where the quest item button does) and each
 -- kind's slot above (+) or below (-) it in a column; in a row, left (+) or
 -- right (-) of it (Buttons.Offsets). The bag button's own spot, by default
@@ -1518,16 +1526,17 @@ end
 -- Infer a usable item from the bags only while its quest has work left.
 -- Items the quest asks to bring back are excluded, like the Field Testing Kit
 -- that Tanaris Field Sampling hands over for testing the Untested Samples.
-local function offerable(questID, id)
-	if not (id and Client.ItemCount(id) > 0 and Client.ItemSpell(id)) then return false end
+local function offerable(questID, id, hasSpell)
+	if not id or (ns.Compat.Readable(Client.ItemCount(id)) or 0) <= 0 then return false end
+	if not (hasSpell or ns.Compat.Readable(Client.ItemSpell(id))) then return false end
 	if ns.Compat.IsQuestReadyForTurnIn(questID) then return false end
 	local QDB = ns.QuestDB
 	if questID and QDB and QDB.IsLoaded and QDB.IsLoaded() and QDB.Asks and QDB.Asks(questID, id) then return false end
 	return true
 end
 
--- The open quests of the current step (reused).
-local openQuests, openCount = {}, 0
+-- The open quests of the current step and the items they hand over (reused).
+local openQuests, handed = {}, {}
 
 -- First usable item in the bags that one of the step's open quests handed
 -- over or needs (Bethor's Potion, Thule Ravenclaw's reward, is none of them;
@@ -1535,16 +1544,28 @@ local openQuests, openCount = {}, 0
 -- Polestar.QuestDB, which knows what each quest hands over. Any item class:
 -- Seeping Corruption's empty vials, out of the box it hands over, are
 -- consumables (#4109).
-local function bagQuestItem()
+local function bagQuestItem(openCount)
 	local QDB = ns.QuestDB
 	if openCount == 0 or not (QDB and QDB.IsLoaded and QDB.IsLoaded() and QDB.HandsOver) then return nil end
+	-- HandsOver reads this same field. Without access to the records, ask it about every usable item.
+	local record, F, Each = QDB.QuestRecord, QDB.F, QDB.Each
+	local filter = record and F and F.ITEMS and Each
+	if filter then
+		for k in pairs(handed) do handed[k] = nil end
+		for i = 1, openCount do
+			local r = record(openQuests[i])
+			if r then
+				for _, id in Each(r[F.ITEMS]) do handed[id] = true end
+			end
+		end
+		if not next(handed) then return nil end
+	end
 	for bag = 0, Client.NumBags() do
 		for slot = 1, Client.NumSlots(bag) do
-			local info = Client.SlotInfo(bag, slot)
-			local id = info and info.itemID
-			if id and Client.ItemSpell(id) then
+			local id = Client.SlotID(bag, slot)
+			if id and (not filter or handed[id]) and ns.Compat.Readable(Client.ItemSpell(id)) then
 				for i = 1, openCount do
-					if QDB.HandsOver(openQuests[i], id) and offerable(openQuests[i], id) then return id end
+					if QDB.HandsOver(openQuests[i], id) and offerable(openQuests[i], id, true) then return id end
 				end
 			end
 		end
@@ -1580,7 +1601,7 @@ function Buttons.ChooseQuestItem(view, raw)
 			if item and Client.ItemCount(item) > 0 and ns.Compat.IsItemEquipped(item) ~= true then return item end
 		end
 	end
-	openCount = 0
+	local openCount = 0
 	for g = 1, #goals do
 		local gv = goals[g]
 		if gv.quest and QoL.Open(gv) and gv.t ~= "accept" then
@@ -1590,7 +1611,7 @@ function Buttons.ChooseQuestItem(view, raw)
 			if offerable(gv.quest, item) then return item end
 		end
 	end
-	local bag = bagQuestItem()
+	local bag = bagQuestItem(openCount)
 	if bag then return bag end
 	local E = ns.Engine
 	local here = E and E.GetWhileHere and E.GetWhileHere()
@@ -1705,7 +1726,7 @@ end
 -- target list asks for more).
 
 local function newGoal(verb, s, g)
-	TL.progress, TL.item, TL.goalOptional, TL.goalAimed = nil, nil, false, false
+	TL.progress, TL.item, TL.goalOptional, TL.goalAimed, TL.objective = nil, nil, false, false, nil
 	goalCount = goalCount + 1
 	goalNames[goalCount] = wipe(goalNames[goalCount] or {})
 	goalIds[goalCount] = wipe(goalIds[goalCount] or {})
@@ -1726,7 +1747,10 @@ local function addName(n, id, special, chance, side)
 	TL.goalSides[goalCount][k] = side or false
 	if not TL.keep then return end
 	local info = TL.info[n]
-	local gkey = (goalStep[goalCount] or 0) * 1000 + (goalIndex[goalCount] or goalCount)
+	-- One quest objective counts once, however many goals name it: an Along the
+	-- way step kept past its label for an unfinished quest and the later one for
+	-- the same work are not two objectives.
+	local gkey = TL.objective or (goalStep[goalCount] or 0) * 1000 + (goalIndex[goalCount] or goalCount)
 	if not info then
 		-- step, goal: the goal that named it first (Buttons.AimedGoal).
 		TL.info[n] = {
@@ -1934,6 +1958,8 @@ local function addGoalNames(gv, rg, qdb)
 	local p = gv.progress
 	TL.progress = type(p) == "table" and (p.kind == "count" or p.kind == "shared") and p or nil
 	TL.goalOptional = (rg and rg.optional or gv.optional) and true or false
+	local quest, line = gv.quest or rg.quest, rg.oi or gv.oi
+	TL.objective = quest and line and (quest .. "." .. line) or nil
 	TL.goalAimed = type(wp) == "table" and wp.stepIndex == goalStep[goalCount] and wp.goalIndex == goalIndex[goalCount] and true or false
 	if gv.t == "kill" then
 		-- /targetexact needs the name as the client writes it. Elite
@@ -2015,7 +2041,7 @@ local function addGoalNames(gv, rg, qdb)
 	local way = rg.gather or gv.gather
 	if qdb and not (type(way) == "table" and way.skill) then
 		-- With no sources of its own, the droppers near the player first
-		-- (TL.nearOrder); a goal with them keeps their order (#1616).
+		-- (TL.nearOrder); a goal with sources keeps them in the listed order (#1616).
 		if gv.quest and rg.oi and qdb.GetObjectiveMobs then
 			local mobs, meta = qdb.GetObjectiveMobs(gv.quest, rg.oi)
 			addDroppers(mobs, rg, meta, not src and TL.nearOrder(qdb, tonumber(gv.quest) and tonumber(rg.oi) and gv.quest * 100 + rg.oi, mobs, meta))
@@ -2058,6 +2084,8 @@ end
 local function interleave(from, out, verbs, ids, marks, sides, seen, of, pinned)
 	-- Mobs crediting 2+ open goals come first, in goal order (#5948); NPC goals keep the arrow's order,
 	-- and an explicitly promoted arrowFirst / aimed goal keeps the lead slot before later-goal promotion.
+	-- Before another step's mobs are promoted, each of the step's own mob goals gets a row: those
+	-- must not take every row from the mob the step is about.
 	if TL.keep and from <= goalCount then
 		if pinned and #out < TL.cap then
 			local list, verb = goalNames[from], goalVerb[from]
@@ -2085,25 +2113,47 @@ local function interleave(from, out, verbs, ids, marks, sides, seen, of, pinned)
 				if pick == goalPos[from] then goalPos[from] = pick + 1 end
 			end
 		end
-		for i = from, goalCount do
-			local verb = goalVerb[i]
-			if verb == "kill" or verb == "collect" then
-				local list = goalNames[i]
-				for p = goalPos[i], #list do
-					local name = list[p]
-					if not seen[name] and #out < TL.cap then
-						local info = TL.info[name]
+		local function take(i, p)
+			local name = goalNames[i][p]
+			seen[name] = true
+			local k = #out + 1
+			out[k], verbs[k], ids[k], marks[k] = name, goalVerb[i], goalIds[i][p] or nil, goalMarks[i][p]
+			sides[k] = TL.goalSides[i][p] or nil
+			if of then of[k] = i end
+		end
+		local function reserve()
+			for i = from, goalCount do
+				if goalStep[i] == TL.ownStep and not NPC_VERBS[goalVerb[i]] and #out < TL.cap then
+					local list, named, open = goalNames[i], false, nil
+					for p = 1, #list do
+						if seen[list[p]] then named = true break end
+						open = open or p
+					end
+					if open and not named then take(i, open) end
+				end
+			end
+		end
+		local function promote(own)
+			local reserved = own
+			for i = from, goalCount do
+				local verb = goalVerb[i]
+				if (goalStep[i] == TL.ownStep) == own and (verb == "kill" or verb == "collect") then
+					local list = goalNames[i]
+					for p = goalPos[i], #list do
+						local info = not seen[list[p]] and TL.info[list[p]]
 						if info and (info.multi or 1) >= 2 then
-							seen[name] = true
-							local k = #out + 1
-							out[k], verbs[k], ids[k], marks[k] = name, verb, goalIds[i][p] or nil, goalMarks[i][p]
-							sides[k] = TL.goalSides[i][p] or nil
-							if of then of[k] = i end
+							if not reserved then
+								reserved = true
+								reserve()
+							end
+							if #out < TL.cap and not seen[list[p]] then take(i, p) end
 						end
 					end
 				end
 			end
 		end
+		promote(true)
+		promote(false)
 	end
 	local more = true
 	while more and #out < TL.cap do
@@ -2587,6 +2637,7 @@ function Buttons.TargetNames(view, raw, npcs, here, cap, info)
 	local qdb = loadedQuestDB()
 	local E = ns.Engine
 	local stepIndex = view.index or (E and E.GetStepIndex and E.GetStepIndex())
+	TL.ownStep = stepIndex
 	-- The step's goals, then the Along the way list's (along steps and
 	-- pinned quests, #644: Engine.GetAlong), each with its raw goal.
 	local goals, raws = view.goals or TL.EMPTY, raw
@@ -4777,7 +4828,7 @@ local bagTooltip
 
 local function applyBag(b)
 	local Space = QoL.Space
-	local low = Buttons.Shown() and Space and Space.Low()
+	local low = Buttons.BagShown() and Space and Space.Low()
 	local s = low and Space.Spare()
 	local j = low and not s and Space.Junk()
 	b.spare, b.junk = s or nil, j or nil
