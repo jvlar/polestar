@@ -1726,7 +1726,7 @@ end
 -- target list asks for more).
 
 local function newGoal(verb, s, g)
-	TL.progress, TL.item, TL.goalOptional, TL.goalAimed = nil, nil, false, false
+	TL.progress, TL.item, TL.goalOptional, TL.goalAimed, TL.objective = nil, nil, false, false, nil
 	goalCount = goalCount + 1
 	goalNames[goalCount] = wipe(goalNames[goalCount] or {})
 	goalIds[goalCount] = wipe(goalIds[goalCount] or {})
@@ -1747,7 +1747,10 @@ local function addName(n, id, special, chance, side)
 	TL.goalSides[goalCount][k] = side or false
 	if not TL.keep then return end
 	local info = TL.info[n]
-	local gkey = (goalStep[goalCount] or 0) * 1000 + (goalIndex[goalCount] or goalCount)
+	-- One quest objective counts once, however many goals name it: an Along the
+	-- way step kept past its label for an unfinished quest and the later one for
+	-- the same work are not two objectives.
+	local gkey = TL.objective or (goalStep[goalCount] or 0) * 1000 + (goalIndex[goalCount] or goalCount)
 	if not info then
 		-- step, goal: the goal that named it first (Buttons.AimedGoal).
 		TL.info[n] = {
@@ -1955,6 +1958,8 @@ local function addGoalNames(gv, rg, qdb)
 	local p = gv.progress
 	TL.progress = type(p) == "table" and (p.kind == "count" or p.kind == "shared") and p or nil
 	TL.goalOptional = (rg and rg.optional or gv.optional) and true or false
+	local quest, line = gv.quest or rg.quest, rg.oi or gv.oi
+	TL.objective = quest and line and (quest .. "." .. line) or nil
 	TL.goalAimed = type(wp) == "table" and wp.stepIndex == goalStep[goalCount] and wp.goalIndex == goalIndex[goalCount] and true or false
 	if gv.t == "kill" then
 		-- /targetexact needs the name as the client writes it. Elite
@@ -2079,6 +2084,8 @@ end
 local function interleave(from, out, verbs, ids, marks, sides, seen, of, pinned)
 	-- Mobs crediting 2+ open goals come first, in goal order (#5948); NPC goals keep the arrow's order,
 	-- and an explicitly promoted arrowFirst / aimed goal keeps the lead slot before later-goal promotion.
+	-- Before another step's mobs are promoted, each of the step's own mob goals gets a row: those
+	-- must not take every row from the mob the step is about.
 	if TL.keep and from <= goalCount then
 		if pinned and #out < TL.cap then
 			local list, verb = goalNames[from], goalVerb[from]
@@ -2106,25 +2113,47 @@ local function interleave(from, out, verbs, ids, marks, sides, seen, of, pinned)
 				if pick == goalPos[from] then goalPos[from] = pick + 1 end
 			end
 		end
-		for i = from, goalCount do
-			local verb = goalVerb[i]
-			if verb == "kill" or verb == "collect" then
-				local list = goalNames[i]
-				for p = goalPos[i], #list do
-					local name = list[p]
-					if not seen[name] and #out < TL.cap then
-						local info = TL.info[name]
+		local function take(i, p)
+			local name = goalNames[i][p]
+			seen[name] = true
+			local k = #out + 1
+			out[k], verbs[k], ids[k], marks[k] = name, goalVerb[i], goalIds[i][p] or nil, goalMarks[i][p]
+			sides[k] = TL.goalSides[i][p] or nil
+			if of then of[k] = i end
+		end
+		local function reserve()
+			for i = from, goalCount do
+				if goalStep[i] == TL.ownStep and not NPC_VERBS[goalVerb[i]] and #out < TL.cap then
+					local list, named, open = goalNames[i], false, nil
+					for p = 1, #list do
+						if seen[list[p]] then named = true break end
+						open = open or p
+					end
+					if open and not named then take(i, open) end
+				end
+			end
+		end
+		local function promote(own)
+			local reserved = own
+			for i = from, goalCount do
+				local verb = goalVerb[i]
+				if (goalStep[i] == TL.ownStep) == own and (verb == "kill" or verb == "collect") then
+					local list = goalNames[i]
+					for p = goalPos[i], #list do
+						local info = not seen[list[p]] and TL.info[list[p]]
 						if info and (info.multi or 1) >= 2 then
-							seen[name] = true
-							local k = #out + 1
-							out[k], verbs[k], ids[k], marks[k] = name, verb, goalIds[i][p] or nil, goalMarks[i][p]
-							sides[k] = TL.goalSides[i][p] or nil
-							if of then of[k] = i end
+							if not reserved then
+								reserved = true
+								reserve()
+							end
+							if #out < TL.cap and not seen[list[p]] then take(i, p) end
 						end
 					end
 				end
 			end
 		end
+		promote(true)
+		promote(false)
 	end
 	local more = true
 	while more and #out < TL.cap do
@@ -2608,6 +2637,7 @@ function Buttons.TargetNames(view, raw, npcs, here, cap, info)
 	local qdb = loadedQuestDB()
 	local E = ns.Engine
 	local stepIndex = view.index or (E and E.GetStepIndex and E.GetStepIndex())
+	TL.ownStep = stepIndex
 	-- The step's goals, then the Along the way list's (along steps and
 	-- pinned quests, #644: Engine.GetAlong), each with its raw goal.
 	local goals, raws = view.goals or TL.EMPTY, raw
