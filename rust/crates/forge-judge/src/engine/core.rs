@@ -1400,7 +1400,8 @@ impl<'a> Sim<'a> {
 
 	/// anchorStep: the last step with quest progress, counting only goals of quests the guide offers at or
 	/// before that goal (or direct hand-ins): a quest taken in another guide says nothing of where the
-	/// player is in this one.
+	/// player is in this one. `turned_only` (the high-water mark, #86) counts no accept of a quest only in the
+	/// log, and no step whose `when` leaves it out.
 	fn anchor_step(&mut self, turned_only: bool) -> usize {
 		let gd = self.gd();
 		let n = gd.steps.len();
@@ -1414,7 +1415,7 @@ impl<'a> Sim<'a> {
 		}
 		for s in (1..=n).rev() {
 			let step = self.gd().step(s);
-			if step.only.is_none() {
+			if step.only.is_none() && (!turned_only || self.step_applies(s)) {
 				for g in 1..=step.goals.len() {
 					let goal = &step.goals[g - 1];
 					let own = goal.direct || goal.quest.and_then(|q| offered.get(&q)).is_some_and(|&a| a <= s);

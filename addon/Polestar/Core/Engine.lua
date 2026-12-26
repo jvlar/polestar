@@ -7427,6 +7427,8 @@ end
 -- before passed, the guide read as done).
 -- turnedOnly (the high-water mark, #86): an accept is no progress, so a quest
 -- only carried in the log (a breadcrumb) cannot throw the player ahead.
+-- Nor is a step whose `when` leaves it out: its quest was done in another guide
+-- (Morbent Fel, handed in before the guide that offers it to those who had not).
 local function anchorStep(added, fromTab, turnedOnly)
 	local steps = guide.steps
 	-- Progress counts only on a quest the guide offers before (or at) that
@@ -7459,6 +7461,7 @@ local function anchorStep(added, fromTab, turnedOnly)
 	local function progress(s, inSaved)
 		local step = steps[s]
 		if step.only then return false end
+		if turnedOnly and not stepApplies(step) then return false end
 		local groupStep = Own.isGroupStep(step)
 		for g, goal in ipairs(step.goals) do
 			if not goal.only and not goal.optional and isQuestGoal(goal) and goalApplies(goal)

@@ -46,6 +46,14 @@ test('a carried quest without objective progress does not pass an open accept', 
 	assert.deepEqual(history({ before: progressed }), { count: 1, first: 101, live: 5 });
 });
 
+test('a quest done in another guide does not pass open accepts from a step its `when` leaves out', () => {
+	const gated = (when) => `${progressed}\nsteps[3].when = { ${when} }\nsteps[4].when = { { k = "complete", q = 102 } }`;
+	const notDone = '{ k = "turnedin", neg = true, q = 102 }';
+	assert.deepEqual(history({ before: gated(notDone) }), { count: 0, live: 2 });
+	// A step whose `when` holds is still progress.
+	assert.deepEqual(history({ before: gated('{ k = "turnedin", q = 100 }') }), { count: 1, first: 101, live: 5 });
+});
+
 test('restoring an active tab never adds skips, including when a previous list exists', () => {
 	for (const extra of ['', 'earlier = { ["test/history"] = { [103] = "taken" } }']) {
 		const saved = `PolestarCharDB = { schema = 1, tabs = { "test/history" }, activeTab = 1, ${extra} }`;

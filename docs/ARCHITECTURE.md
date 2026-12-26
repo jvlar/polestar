@@ -4122,7 +4122,9 @@ holds at its opening, see "Not yet available"):
   `leads_to_done`) mirrors it.
 - Skipped earlier (#86). The high-water mark is `anchorStep` with
   `turnedOnly`: a hand-in done or objective progress, never an accept alone,
-  so a carried breadcrumb cannot throw the player ahead. When at least
+  so a carried breadcrumb cannot throw the player ahead, and never on a step
+  whose `when` leaves it out, so a quest done in an earlier guide does not
+  either. When at least
   `Own.EARLIER_SHARE` (half) of the route's quests before it are done or in
   the log, the open accepts before it that the character can take now (not
   grey for them, not closed, not left out by the catch-up, not on a step the
