@@ -17,9 +17,9 @@ ns.UI.GuideFrame.Part(function(GF)
 	-- "Behind" only past GF.PACE_SLACK levels short of the route's
 	-- target (Fitz, 0.3.6: a few bars short read as a warning and players thought
 	-- they were behind); within it, on pace. On pace: "On pace for level 14 by
-	-- step 32"; at the guide's end, the level the route gets you to ("level 22.4
-	-- by step 97"). Behind, with a `level` goal ahead that grinds it: "Behind by
-	-- 2.4 levels: step 32 grinds to level 14 (≈12m)", said plainly. Behind with
+	-- step 32"; past the target, a `level` goal's or the guide's end, the level
+	-- the route gets you to ("level 22.4 by step 97"). Behind, with a `level`
+	-- goal ahead that grinds it: "Behind by 2.4 levels: step 32 grinds to level 14 (≈12m)", said plainly. Behind with
 	-- none, in the warning colour: "Behind by 2.4 levels for level 24 by step 21:
 	-- grind ≈1h 10m before then" (or "and no grind step ahead"). "≈" is "~" in a
 	-- face without it (Theme.Approx, #1906). It never names a quest or its level
@@ -41,10 +41,10 @@ ns.UI.GuideFrame.Part(function(GF)
 		local stepNo = UI.StepNo(pace.step, E)
 		local behind = (pace.short or 0) > GF.PACE_SLACK
 		if not behind then
-			-- At a guide's end there is no goal to meet, only the level the route
-			-- gets you to: say that one, which a character already at the guide's
-			-- top passes (15-21 at 21: "level 22.4", never "level 21").
-			if pace.kind == "end" and type(pace.reach) == "number" and pace.reach > pace.target then level = GF.LevelText(pace.reach) end
+			-- Past the target, say the level the route gets you to: a `level 38`
+			-- goal reached at 38.8 reads "level 38.8", and a character already at
+			-- the guide's top passes it (15-21 at 21: "level 22.4", never "level 21").
+			if type(pace.reach) == "number" and pace.reach > pace.target then level = GF.LevelText(pace.reach) end
 			return string.format(L["On pace for level %s by step %d"], level, stepNo)
 		end
 		local by = string.format(L["%s levels"], ns.Decimal(pace.short, 1))

@@ -9858,7 +9858,8 @@ Polestar.QoL.XPMark.frame                                -- the mark, once made
   (whether a quest is done is asked then). The guide
   window's XP row (`GF.PaceText(stats)`) always says one of: "On pace for
   level 14 by step 32" (on pace, ahead, or up to `GF.PACE_SLACK`, one
-  level, short: Fitz, 0.3.6, players read a few bars short as being behind);
+  level, short: Fitz, 0.3.6, players read a few bars short as being behind;
+  past the target, the level the route gets you to: "level 14.6");
   "Behind by 1.2 levels: step 32 grinds to level 14 (~12m)" (a `level` goal
   ahead makes up the gap, said plainly); in the warning colour, "Behind by
   2.4 levels for level 24 by step 21: grind ~1h 10m before then" ("and no

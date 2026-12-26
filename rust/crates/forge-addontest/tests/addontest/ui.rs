@@ -2481,6 +2481,8 @@ fn the_pace_line_says_on_pace_behind_with_a_grind_coming_or_behind_with_none_and
 		local function line(p, s) pace = p; return GF.PaceText(s) or false end
 		local out = {}
 		out.onPace = line({ target = 20, step = 32, reach = 20.1, bars = 0, short = 0, xp = 0, kind = "goal", live = 30 }, stats)
+		out.aheadGoal = line({ target = 38, step = 78, reach = 38.81, bars = 0, short = 0, xp = 0, kind = "goal", live = 19 }, stats)
+		out.atGoal = line({ target = 20, step = 32, reach = 20, bars = 0, short = 0, xp = 0, kind = "goal", live = 30 }, stats)
 		out.ahead = line({ target = 24, step = 21, reach = 25.3, bars = 0, short = 0, xp = 0, kind = "end", live = 3 }, stats)
 		out.atTop = line({ target = 21, step = 97, reach = 21, bars = 0, short = 0, xp = 0, kind = "end", live = 22 }, stats)
 		local grind = { target = 20, step = 32, reach = 18.8, bars = 24, short = 1.2, xp = 1700, kind = "goal", live = 30 }
@@ -2512,7 +2514,9 @@ fn the_pace_line_says_on_pace_behind_with_a_grind_coming_or_behind_with_none_and
 		emit(out)"#)
 	.remove(0);
 	let warn = |s: &str| format!("|c{}{s}|r", text(&out["warn"]));
-	assert_eq!(out["onPace"], "On pace for level 20 by step 32", "on target: calm, as before");
+	assert_eq!(out["onPace"], "On pace for level 20.1 by step 32", "just past the goal: calm");
+	assert_eq!(out["aheadGoal"], "On pace for level 38.8 by step 78", "past a `level` goal: where the route gets you, not the goal");
+	assert_eq!(out["atGoal"], "On pace for level 20 by step 32", "exactly the goal: the goal");
 	assert_eq!(out["ahead"], "On pace for level 25.3 by step 21", "past the guide's top: where the route gets you, not the top");
 	assert_eq!(out["atTop"], "On pace for level 21 by step 97", "exactly the top: the top");
 	// Behind with a `level` goal ahead: how far, and that the guide grinds it there; not a warning.
